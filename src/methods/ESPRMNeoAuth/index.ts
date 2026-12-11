@@ -9,5 +9,6 @@ import "./ConfirmSignUp";
 import "./ForgotPassword";
 import "./GetLoggedInUser";
 import "./Login";
+import "./LoginWithOauth";
 import "./SendSignUpCode";
 import "./SetNewPassword";
