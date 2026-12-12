@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.  
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and follows the [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
 
+## [1.2.4]
+
+### Added
+
+#### OAuth Authentication
+
+- Added OAuth login support using ESPRMNeoAuth.loginWithOauth() with OpenID Connect and PKCE.
+- Added oauthAdapter and oauthConfig to ESPRMNeoBase.init() to configure browser handling and OAuth endpoints.
+- Added session management support for OAuth, including token refresh, revocation, and session expiration handlng.
+
 ## [1.2.3]
 
 ### Added
