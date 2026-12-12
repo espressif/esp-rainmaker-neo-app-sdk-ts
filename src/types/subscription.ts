@@ -174,3 +174,14 @@ export interface NodeLike {
 export function resolveNodeId(node: NodeLike): string | undefined {
   return node.id ?? node.nodeId;
 }
+
+/**
+ * Why the stored session ended. `refreshRejected`: the server refused the
+ * refresh token (password changed, signed out elsewhere, or expired).
+ */
+export type ESPSessionEndReason = "refreshRejected";
+
+/** Payload of the `ESPRMNeoEventType.sessionEnded` event. */
+export interface ESPSessionEndedData {
+  reason: ESPSessionEndReason;
+}

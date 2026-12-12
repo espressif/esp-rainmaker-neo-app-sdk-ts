@@ -257,6 +257,26 @@ const authErrorMessages = {
   CHANGE_PASSWORD_FAILED: "Password change failed",
   /** Fallback message when password reset confirmation fails without an Error. */
   PASSWORD_RESET_FAILED: "Password reset failed",
+  /** Error message when OAuth sign-in or refresh runs without its config. */
+  OAUTH_NOT_CONFIGURED:
+    "OAuth is not configured. Pass oauthAdapter and oauthConfig to ESPRMNeoBase.init",
+  /** Error message when the IdP callback carries no `code`. */
+  OAUTH_NO_CODE: "OAuth callback did not return an authorization code",
+  /** Error message when the IdP returns `error=` in the redirect. */
+  OAUTH_IDP_ERROR: "OAuth provider returned an error",
+  /** Error message when the OAuth `state` round-trip does not match. */
+  OAUTH_STATE_MISMATCH:
+    "OAuth state mismatch — the returned state does not match the request",
+  /** Error message when exchanging the code for tokens at /token fails. */
+  OAUTH_TOKEN_EXCHANGE_FAILED: "OAuth token exchange failed",
+  /** Error message when refreshing the SSO session at /token fails. */
+  OAUTH_REFRESH_FAILED: "OAuth token refresh failed",
+  /** Error message when the user closes the sign-in page. */
+  OAUTH_CANCELLED: "OAuth sign-in was cancelled",
+  /** Error message when the sign-in page cannot be opened or fails. */
+  OAUTH_SESSION_FAILED: "OAuth sign-in page failed",
+  /** Error message when `oauthConfig` is incomplete or invalid. */
+  OAUTH_CONFIG_INVALID: "oauthConfig is invalid",
 };
 
 /**

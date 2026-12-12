@@ -9,6 +9,7 @@ import { ESPProvisionAdapterInterface } from "./provision";
 import { MQTTTransport } from "../services/interfaces/MQTTTransport";
 import { ESPLocalControlAdapterInterface } from "./localControl";
 import { ESPLocalDiscoveryAdapterInterface } from "./discovery";
+import { ESPOAuthAdapter, ESPOAuthConfig } from "./oauth";
 
 /**
  * Data structure for user tokens.
@@ -65,6 +66,15 @@ export interface ESPRMNeoBaseConfig {
   mqttAdapter?: MQTTTransport;
   localControlAdapter?: ESPLocalControlAdapterInterface;
   localDiscoveryAdapter?: ESPLocalDiscoveryAdapterInterface;
+  /**
+   * The app's browser and PKCE helpers for {@link ESPRMNeoAuth.loginWithOauth}.
+   */
+  oauthAdapter?: ESPOAuthAdapter;
+  /**
+   * Sign-in endpoints and client details. Needed by `loginWithOauth()`, and by
+   * session refresh and `logout()` for users who signed in that way.
+   */
+  oauthConfig?: ESPOAuthConfig;
 }
 
 export interface AssumeRoleRequest {

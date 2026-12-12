@@ -51,11 +51,12 @@ export async function invalidateServerSession(): Promise<void> {
   );
 }
 
-/** Removes access, id, and refresh tokens from storage. */
+/** Removes access, id, and refresh tokens plus the login-method marker. */
 export async function clearTokens(): Promise<void> {
   await ESPRMNeoStorage.removeItem(StorageKeys.ACCESSTOKEN);
   await ESPRMNeoStorage.removeItem(StorageKeys.IDTOKEN);
   await ESPRMNeoStorage.removeItem(StorageKeys.REFRESHTOKEN);
+  await ESPRMNeoStorage.removeItem(StorageKeys.LOGIN_METHOD);
 }
 
 /**

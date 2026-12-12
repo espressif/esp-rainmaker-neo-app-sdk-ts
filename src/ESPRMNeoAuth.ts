@@ -8,9 +8,8 @@ import { ESPRMNeoAPIManager } from "./services/ESPRMNeoAPIManager";
 import { ESPRMNeoBaseConfig, UserTokensData } from "./types/input";
 import { TokenRefreshApiResponse, TokenRefreshRequest } from "./types/auth";
 import { Logger } from "./utils/logger";
-import { APIPathV1, AuthErrorCodes } from "./utils/constants";
-import { authErrorMessages } from "./utils/error/errorMessages";
-import { ESPAuthError } from "./utils/error/ESPAuthError";
+import { APIPathV1 } from "./utils/constants";
+import { toUserTokens } from "./services/ESPRMNeoHelpers/TokenResponse";
 
 const logger = new Logger("ESPRMNeoAuth");
 
@@ -68,25 +67,6 @@ export class ESPRMNeoAuth {
       requestBody
     );
 
-    if (!apiResponse?.access_token || !apiResponse?.id_token) {
-      throw new ESPAuthError(
-        AuthErrorCodes.TOKEN_REFRESH_FAILED_MISSING_TOKENS,
-        authErrorMessages.TOKEN_REFRESH_FAILED_MISSING_TOKENS,
-        apiResponse
-      );
-    }
-
-    const rotatedRefreshToken = apiResponse.refresh_token || refreshToken;
-    if (!apiResponse.refresh_token) {
-      logger.debug(
-        "getRefreshedTokens: response carried no refresh_token; keeping presented token"
-      );
-    }
-
-    return {
-      accessToken: apiResponse.access_token,
-      idToken: apiResponse.id_token,
-      refreshToken: rotatedRefreshToken,
-    };
+    return toUserTokens(apiResponse, refreshToken);
   }
 }

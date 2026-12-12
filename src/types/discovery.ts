@@ -25,6 +25,12 @@ enum ESPRMNeoEventType {
    * node. Backed by the process-wide node-updates bus.
    */
   nodeUpdates = "com.espressif.event.nodeUpdates",
+  /**
+   * The stored session ended without a `logout()` call. Subscribers receive an
+   * `ESPSessionEndedData`. Every user object that subscribed gets it, whichever
+   * one made the call that ended the session.
+   */
+  sessionEnded = "com.espressif.event.sessionEnded",
 }
 
 /**
