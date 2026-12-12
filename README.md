@@ -48,6 +48,7 @@ ESP RainMaker Neo is a serverless, open-source IoT cloud for ESP devices that yo
 - [Quick Start](#quick-start)
 - [Examples](#examples)
   - [Login and user info](#login-and-user-info)
+  - [Sign in with OAuth](#sign-in-with-oauth)
   - [Connect MQTT and control a node](#connect-mqtt-and-control-a-node)
   - [Group-wide control](#group-wide-control)
   - [Create groups and share](#create-groups-and-share)
@@ -126,6 +127,52 @@ const user = await auth.login("user@example.com", "password");
 const info = await user.getUserInfo();
 console.log(info);
 ```
+
+When the server refuses the refresh token (the password was changed or the
+session was signed out elsewhere), the SDK clears the stored session and fires
+`ESPRMNeoEventType.sessionEnded` with `{ reason: "refreshRejected" }`:
+
+```typescript
+import { ESPRMNeoEventType } from "@espressif/rainmaker-neo-base-sdk";
+
+user.subscribe(ESPRMNeoEventType.sessionEnded, async () => {
+  await user.logout(); // disconnects MQTT and clears the node config cache
+  // Show the sign-in screen.
+});
+```
+
+### Sign in with OAuth
+
+Sign-in through the server's own sign-in page (OpenID Connect, authorization
+code with PKCE). Your app supplies `oauthAdapter`, which opens the page in the
+system browser and generates PKCE values, and `oauthConfig` with the server's
+authorize, token and revoke URLs.
+
+```typescript
+ESPRMNeoBase.init({
+  // ...the settings from Quick Start
+  oauthAdapter: myOAuthAdapter, // implements ESPOAuthAdapter
+  oauthConfig: {
+    authorizeUrl: "https://auth.example.com/oauth2/authorize",
+    tokenUrl: "https://auth.example.com/oauth2/token",
+    revokeUrl: "https://auth.example.com/oauth2/revoke",
+    clientId: "your-client-id",
+    redirectUri: "yourapp://callback",
+    scopes: "openid email profile", // must include openid
+  },
+});
+
+const auth = ESPRMNeoBase.getAuthInstance();
+const user = await auth.loginWithOauth();
+```
+
+- The adapter's `openAuthSession` returns `null` when the user closes the
+  browser; `loginWithOauth()` then throws `ESPAuthError` with code
+  `OAUTH_CANCELLED`.
+- `logout()` revokes the refresh token, but the browser stays signed in to the
+  sign-in page. The next `loginWithOauth()` can finish without asking for the
+  account. To let the user pick another account, call
+  `auth.loginWithOauth({ prompt: "login" })`.
 
 ### Connect MQTT and control a node
 

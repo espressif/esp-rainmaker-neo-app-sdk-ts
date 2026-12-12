@@ -19,6 +19,7 @@ export * from "./transport";
 export * from "./group";
 export * from "./node";
 export * from "./localControl";
+export * from "./oauth";
 export * from "./tsData";
 
 export * from "./mainTypes";

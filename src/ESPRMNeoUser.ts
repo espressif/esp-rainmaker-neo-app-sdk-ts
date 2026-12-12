@@ -9,7 +9,13 @@ import { UserTokensData } from "./types/input";
 import type { EventCallbacks } from "./types/discovery";
 import { ESPRMNeoStorage } from "./services/ESPRMNeoStorage/ESPRMNeoStorage";
 import { isTokenExpired } from "./services/ESPRMNeoHelpers/CheckTokenExpiry";
-import { ESPRMNeoAuth } from "./ESPRMNeoAuth";
+import {
+  LoginMethod,
+  type LoginMethodValue,
+} from "./services/ESPRMNeoHelpers/LoginMethod";
+import { getSessionProvider } from "./services/ESPRMNeoHelpers/SessionProvider";
+import { emitSessionEnded } from "./services/SessionEndedBus";
+import { clearTokens, failSafe } from "./utils/userUtils";
 import { ESPTokenError } from "./utils/error/ESPTokenError";
 import { tokenErrorMessages } from "./utils/error/errorMessages";
 import { Logger } from "./utils/logger";
@@ -34,22 +40,49 @@ export class ESPRMNeoUser {
   eventTeardowns: Record<string, { stop(): void }> = {};
 
   /**
-   * Shared in-flight session refresh so concurrent getAccessToken/getIdToken
-   * calls after expiry only hit the refresh API once.
+   * The refresh {@link extendSession} is running, shared by every caller that
+   * arrives before it finishes.
    */
   private static sessionRefreshPromise: Promise<void> | null = null;
 
-  /**
-   * Initializes the ESPRMNeoUser instance and persists the tokens to storage.
-   *
-   * @param tokens - Object containing the access token, id token, and refresh token.
-   */
-  constructor(tokens: UserTokensData) {
-    ESPRMNeoStorage.setItem(StorageKeys.ACCESSTOKEN, tokens.accessToken);
-    ESPRMNeoStorage.setItem(StorageKeys.IDTOKEN, tokens.idToken);
-    ESPRMNeoStorage.setItem(StorageKeys.REFRESHTOKEN, tokens.refreshToken);
+  /** Refresh token sent by the last refresh {@link extendSession} started. */
+  private static lastSentRefreshToken: string | null = null;
 
-    logger.debug("User initialized");
+  /**
+   * Stores the tokens and how the user signed in. {@link extendSession} and
+   * `logout()` read the sign-in method to pick their server calls.
+   *
+   * @param tokens - Access, id, and refresh tokens.
+   * @param loginMethod - How the user signed in. Defaults to password.
+   */
+  constructor(
+    tokens: UserTokensData,
+    loginMethod: LoginMethodValue = LoginMethod.PASSWORD
+  ) {
+    void ESPRMNeoUser.saveTokens(tokens, loginMethod);
+
+    logger.debug("User initialized", { loginMethod });
+  }
+
+  /**
+   * Stores access, id, and refresh tokens, plus the login-method marker when
+   * `loginMethod` is given. All writes start at once.
+   */
+  private static async saveTokens(
+    tokens: UserTokensData,
+    loginMethod?: LoginMethodValue
+  ): Promise<void> {
+    const writes = [
+      ESPRMNeoStorage.setItem(StorageKeys.ACCESSTOKEN, tokens.accessToken),
+      ESPRMNeoStorage.setItem(StorageKeys.IDTOKEN, tokens.idToken),
+      ESPRMNeoStorage.setItem(StorageKeys.REFRESHTOKEN, tokens.refreshToken),
+    ];
+    if (loginMethod) {
+      writes.push(
+        ESPRMNeoStorage.setItem(StorageKeys.LOGIN_METHOD, loginMethod)
+      );
+    }
+    await Promise.all(writes);
   }
 
   /** Reads a token from storage, throwing when the user is not logged in. */
@@ -74,29 +107,19 @@ export class ESPRMNeoUser {
   }
 
   /**
-   * Refreshes Cognito tokens via the stored refresh token.
-   * Concurrent callers share one in-flight refresh.
+   * Refreshes the tokens with the stored refresh token.
+   * @throws {ESPTokenError} MISSING_REFRESH_TOKEN or EXTEND_SESSION_FAILED.
    */
   private static async refreshSession(): Promise<void> {
-    if (ESPRMNeoUser.sessionRefreshPromise) {
-      return ESPRMNeoUser.sessionRefreshPromise;
+    const refreshToken = await ESPRMNeoUser.requireToken(
+      StorageKeys.REFRESHTOKEN,
+      TokenErrorCodes.MISSING_REFRESH_TOKEN
+    );
+    try {
+      await ESPRMNeoUser.extendSession(refreshToken);
+    } catch {
+      throw new ESPTokenError(TokenErrorCodes.EXTEND_SESSION_FAILED);
     }
-
-    ESPRMNeoUser.sessionRefreshPromise = (async () => {
-      const refreshToken = await ESPRMNeoUser.requireToken(
-        StorageKeys.REFRESHTOKEN,
-        TokenErrorCodes.MISSING_REFRESH_TOKEN
-      );
-      try {
-        await ESPRMNeoUser.extendSession(refreshToken);
-      } catch {
-        throw new ESPTokenError(TokenErrorCodes.EXTEND_SESSION_FAILED);
-      }
-    })().finally(() => {
-      ESPRMNeoUser.sessionRefreshPromise = null;
-    });
-
-    return ESPRMNeoUser.sessionRefreshPromise;
   }
 
   /**
@@ -156,14 +179,80 @@ export class ESPRMNeoUser {
 
   /**
    * Extends the current session using a refresh token.
+   *
+   * Users who signed in with `loginWithOauth()` refresh at
+   * `oauthConfig.tokenUrl`; password users at `/v1/user/auth/token/refresh`.
+   *
+   * Only one refresh runs at a time. A call made while one is running waits
+   * for it and gets its result instead of sending the refresh token again.
+   * A call with a refresh token that was already sent and has since been
+   * replaced in storage returns without a request.
+   *
+   * When the server refuses the refresh token, the stored tokens and AWS
+   * credentials are cleared, `ESPRMNeoEventType.sessionEnded` fires with
+   * `"refreshRejected"`, and the error is thrown. A network failure or a
+   * server error keeps the tokens, so a later call can try again.
+   *
+   * @param refreshToken - Refresh token of the current session.
    */
   public static async extendSession(refreshToken: string): Promise<void> {
-    const response = await ESPRMNeoAuth.getRefreshedTokens(refreshToken);
-    await ESPRMNeoStorage.setItem(StorageKeys.ACCESSTOKEN, response.accessToken);
-    await ESPRMNeoStorage.setItem(StorageKeys.IDTOKEN, response.idToken);
-    await ESPRMNeoStorage.setItem(
-      StorageKeys.REFRESHTOKEN,
-      response.refreshToken
+    if (ESPRMNeoUser.sessionRefreshPromise) {
+      return ESPRMNeoUser.sessionRefreshPromise;
+    }
+
+    ESPRMNeoUser.sessionRefreshPromise = ESPRMNeoUser.refreshTokens(
+      refreshToken
+    ).finally(() => {
+      ESPRMNeoUser.sessionRefreshPromise = null;
+    });
+
+    return ESPRMNeoUser.sessionRefreshPromise;
+  }
+
+  /** Calls the refresh endpoint for the sign-in method and stores the tokens. */
+  private static async refreshTokens(refreshToken: string): Promise<void> {
+    if (refreshToken === ESPRMNeoUser.lastSentRefreshToken) {
+      const stored = await ESPRMNeoStorage.getItem(StorageKeys.REFRESHTOKEN);
+      if (stored && stored !== refreshToken) {
+        logger.debug("Refresh token already replaced; skipping refresh");
+        return;
+      }
+    }
+    ESPRMNeoUser.lastSentRefreshToken = refreshToken;
+
+    const provider = await getSessionProvider();
+    let tokens: UserTokensData;
+    try {
+      tokens = await provider.refresh(refreshToken);
+    } catch (error) {
+      if (provider.isRefreshRejected(error)) {
+        await ESPRMNeoUser.endRejectedSession(refreshToken);
+      }
+      throw error;
+    }
+    await ESPRMNeoUser.saveTokens(tokens);
+  }
+
+  /**
+   * Clears the tokens and AWS credentials of a session whose refresh token the
+   * server refused, then fires `ESPRMNeoEventType.sessionEnded`. Does nothing
+   * when storage already holds another refresh token (a newer sign-in).
+   *
+   * @param refusedToken - The refresh token the server refused.
+   */
+  private static async endRejectedSession(refusedToken: string): Promise<void> {
+    const stored = await ESPRMNeoStorage.getItem(StorageKeys.REFRESHTOKEN);
+    if (stored !== refusedToken) {
+      logger.debug(
+        "Refused refresh token is no longer stored; keeping session"
+      );
+      return;
+    }
+    logger.debug("Refresh token refused; clearing the session");
+    await failSafe("clearTokens", clearTokens);
+    await failSafe("clearAwsCredentials", () =>
+      ESPRMNeoStorage.clearTemporaryCredentials()
     );
+    emitSessionEnded({ reason: "refreshRejected" });
   }
 }

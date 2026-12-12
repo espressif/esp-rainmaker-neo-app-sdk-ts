@@ -8,36 +8,13 @@ import { ESPAuthError, ESPRMNeoAuth } from "../../ESPRMNeoAuth";
 import { ESPRMNeoUser } from "../../ESPRMNeoUser";
 import { ESPRMNeoAPIManager } from "../../services/ESPRMNeoAPIManager";
 import { SigninRequest, SigninApiResponse } from "../../types/auth";
-import { UserTokensData } from "../../types/input";
 import { Logger } from "../../utils/logger";
 import { APIPathV1, AuthErrorCodes } from "../../utils/constants";
+import { LoginMethod } from "../../services/ESPRMNeoHelpers/LoginMethod";
+import { toUserTokens } from "../../services/ESPRMNeoHelpers/TokenResponse";
 import { authErrorMessages } from "../../utils/error/errorMessages";
 
 const logger = new Logger("Login");
-
-/**
- * Maps a sign-in API response to SDK token fields, or throws when any token is missing.
- */
-function toUserTokens(apiResponse: SigninApiResponse | null): UserTokensData {
-  if (
-    !apiResponse?.access_token ||
-    !apiResponse?.id_token ||
-    !apiResponse?.refresh_token
-  ) {
-    logger.debug("login → Missing required tokens in response");
-    throw new ESPAuthError(
-      AuthErrorCodes.LOGIN_FAILED_MISSING_TOKENS,
-      authErrorMessages.LOGIN_FAILED_MISSING_TOKENS,
-      apiResponse
-    );
-  }
-
-  return {
-    accessToken: apiResponse.access_token,
-    idToken: apiResponse.id_token,
-    refreshToken: apiResponse.refresh_token,
-  };
-}
 
 /**
  * Augments the ESPRMNeoAuth class with the `login` method.
@@ -72,7 +49,7 @@ ESPRMNeoAuth.prototype.login = async function (
       requestBody
     );
 
-    return new ESPRMNeoUser(toUserTokens(apiResponse));
+    return new ESPRMNeoUser(toUserTokens(apiResponse), LoginMethod.PASSWORD);
 
   } catch (err) {
     if (err instanceof ESPAuthError) throw err;
