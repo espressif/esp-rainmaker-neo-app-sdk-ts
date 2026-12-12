@@ -15,6 +15,7 @@ import {
   startCustomDiscovery,
   startLocalDiscovery,
   startNodeUpdates,
+  startSessionEnded,
 } from "../../utils/eventSubscriptionUtils";
 
 /**
@@ -33,6 +34,9 @@ declare module "../../ESPRMNeoUser" {
      *   hit is delivered as {@link ESPDiscoveredNodeData}.
      * - {@link ESPRMNeoEventType.nodeUpdates}: forwards process-wide node
      *   param updates.
+     * - {@link ESPRMNeoEventType.sessionEnded}: fires with
+     *   {@link ESPSessionEndedData} when the stored session ends without a
+     *   `logout()` call, e.g. when the server refuses the refresh token.
      * - Custom string event + `discoveryConfig`: starts discovery with that
      *   config and forwards raw results unchanged.
      */
@@ -71,6 +75,13 @@ ESPRMNeoUser.prototype.subscribe = function (
   if (event === ESPRMNeoEventType.nodeUpdates) {
     this.eventTeardowns[event] = startNodeUpdates((update) =>
       this.trigger(ESPRMNeoEventType.nodeUpdates, update)
+    );
+    return;
+  }
+
+  if (event === ESPRMNeoEventType.sessionEnded) {
+    this.eventTeardowns[event] = startSessionEnded((data) =>
+      this.trigger(ESPRMNeoEventType.sessionEnded, data)
     );
     return;
   }

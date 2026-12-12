@@ -6,11 +6,12 @@
 
 import { ESPDiscoveryManager } from "../services/ESPTransport/ESPDiscovery/ESPDiscoveryManager";
 import { subscribeNodeUpdates } from "../services/NodeUpdatesBus";
+import { subscribeSessionEnded } from "../services/SessionEndedBus";
 import {
   DiscoveryParamsInterface,
   ESPDiscoveredNodeData,
 } from "../types/discovery";
-import { ESPNodeUpdateData } from "../types/subscription";
+import { ESPNodeUpdateData, ESPSessionEndedData } from "../types/subscription";
 import { ESPLocalControlProtocol, ESPTransportMode } from "../types/transport";
 import { RMakerLocalCtrlCapability, RMakerLocalCtrlTxtKey } from "./constants";
 
@@ -91,6 +92,14 @@ export function startNodeUpdates(
   onUpdate: (update: ESPNodeUpdateData) => void
 ): EventTeardown {
   const unsubscribe = subscribeNodeUpdates(onUpdate);
+  return { stop: unsubscribe };
+}
+
+/** Forwards the end of the stored session to `onSessionEnded`. */
+export function startSessionEnded(
+  onSessionEnded: (data: ESPSessionEndedData) => void
+): EventTeardown {
+  const unsubscribe = subscribeSessionEnded(onSessionEnded);
   return { stop: unsubscribe };
 }
 

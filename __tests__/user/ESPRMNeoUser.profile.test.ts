@@ -38,9 +38,6 @@ function makeUser(): ESPRMNeoUser {
 // ===========================================================================
 describe("ESPRMNeoUser.logout", () => {
   it("happy path: calls signout endpoint, clears tokens, returns true", async () => {
-    h.storage.getItem
-      .mockResolvedValueOnce("access-token-value")  // accessToken
-      .mockResolvedValueOnce("refresh-token");      // refreshToken
     h.userApi.postUserApiWithBearer.mockResolvedValue({ message: "Signed out" });
 
     const result = await makeUser().logout();
@@ -48,10 +45,17 @@ describe("ESPRMNeoUser.logout", () => {
     expect(result).toBe(true);
     expect(h.userApi.postUserApiWithBearer).toHaveBeenCalledWith(
       expect.stringContaining("signout"),
-      expect.objectContaining({ refresh_token: expect.any(String) }),
-      "access-token-value"
+      { refresh_token: FAKE_TOKENS.refreshToken },
+      FAKE_TOKENS.accessToken
     );
-    expect(h.storage.removeItem).toHaveBeenCalledTimes(3); // access, id, refresh tokens
+    for (const key of [
+      StorageKeys.ACCESSTOKEN,
+      StorageKeys.IDTOKEN,
+      StorageKeys.REFRESHTOKEN,
+      StorageKeys.LOGIN_METHOD,
+    ]) {
+      expect(h.storage.removeItem).toHaveBeenCalledWith(key);
+    }
   });
 
   it("skips signout API call when no access token is in storage", async () => {
@@ -64,7 +68,6 @@ describe("ESPRMNeoUser.logout", () => {
   });
 
   it("still returns true when the signout API call fails (best-effort)", async () => {
-    h.storage.getItem.mockResolvedValueOnce("access-token-value");
     h.userApi.postUserApiWithBearer.mockRejectedValue(new Error("Network error"));
 
     const result = await makeUser().logout();

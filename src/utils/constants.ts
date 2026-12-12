@@ -81,6 +81,8 @@ const StorageKeys = {
   ACCESSTOKEN: "rmneo.auth.accessToken",
   IDTOKEN: "rmneo.auth.idToken",
   REFRESHTOKEN: "rmneo.auth.refreshToken",
+  /** How the user signed in; picks the refresh and logout calls. */
+  LOGIN_METHOD: "rmneo.auth.loginMethod",
   USER_DEVICETOKEN_MAP: "rmneo.auth.userDeviceTokenMap",
 
   /** rmneo.credentials.* – AWS credentials */
@@ -320,6 +322,24 @@ const AuthErrorCodes = {
   CHANGE_PASSWORD_FAILED: "CHANGE_PASSWORD_FAILED",
   /** Error code indicating password reset confirmation failed. */
   PASSWORD_RESET_FAILED: "PASSWORD_RESET_FAILED",
+  /** Error code indicating OAuth is not configured (missing adapter or config). */
+  OAUTH_NOT_CONFIGURED: "OAUTH_NOT_CONFIGURED",
+  /** Error code indicating the browser session ended without a `code`. */
+  OAUTH_NO_CODE: "OAUTH_NO_CODE",
+  /** Error code indicating the IdP returned an `error` in the redirect. */
+  OAUTH_IDP_ERROR: "OAUTH_IDP_ERROR",
+  /** Error code indicating the returned `state` did not match the one sent. */
+  OAUTH_STATE_MISMATCH: "OAUTH_STATE_MISMATCH",
+  /** Error code indicating token exchange at /token endpoint failed. */
+  OAUTH_TOKEN_EXCHANGE_FAILED: "OAUTH_TOKEN_EXCHANGE_FAILED",
+  /** Error code indicating the OAuth refresh at /token endpoint failed. */
+  OAUTH_REFRESH_FAILED: "OAUTH_REFRESH_FAILED",
+  /** Error code indicating `oauthConfig` is incomplete or invalid. */
+  OAUTH_CONFIG_INVALID: "OAUTH_CONFIG_INVALID",
+  /** Error code indicating the user closed the sign-in page. */
+  OAUTH_CANCELLED: "OAUTH_CANCELLED",
+  /** Error code indicating the sign-in page could not be opened or failed. */
+  OAUTH_SESSION_FAILED: "OAUTH_SESSION_FAILED",
 } as const;
 
 /**

@@ -9,6 +9,7 @@ import { ESPRMNeoUser } from "../../ESPRMNeoUser";
 import { UserTokensData } from "../../types/input";
 import { ESPRMNeoStorage } from "../../services/ESPRMNeoStorage/ESPRMNeoStorage";
 import { isTokenExpired } from "../../services/ESPRMNeoHelpers/CheckTokenExpiry";
+import { getStoredLoginMethod } from "../../services/ESPRMNeoHelpers/LoginMethod";
 import { StorageKeys, AuthErrorCodes } from "../../utils/constants";
 import { authErrorMessages } from "../../utils/error/errorMessages";
 import { Logger } from "../../utils/logger";
@@ -37,9 +38,9 @@ declare module "../../ESPRMNeoAuth" {
     /**
      * Retrieves the currently logged-in user.
      *
-     * Reads tokens from storage. If the access token is expired, refreshes
-     * the session using the refresh token, then reloads. Returns null when
-     * no tokens are stored.
+     * Reads tokens and the sign-in method from storage. If the access token is
+     * expired, refreshes the session using the refresh token, then reloads.
+     * Returns null when no tokens are stored.
      *
      * @returns {Promise<ESPRMNeoUser | null>} An ESPRMNeoUser if a session is active, or null when no tokens are stored.
      * @throws {ESPAuthError} If the session refresh fails.
@@ -60,7 +61,8 @@ ESPRMNeoAuth.prototype.getLoggedInUser =
         if (!tokens) return null;
       }
 
-      return new ESPRMNeoUser(tokens);
+      // Pass the saved sign-in method; the constructor defaults to password.
+      return new ESPRMNeoUser(tokens, await getStoredLoginMethod());
     } catch (err) {
       if (err instanceof ESPAuthError) throw err;
       const message =

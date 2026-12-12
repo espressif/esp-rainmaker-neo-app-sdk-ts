@@ -7,13 +7,13 @@
 import { ESPRMNeoUser } from "../../ESPRMNeoUser";
 import { ESPRMNeoStorage } from "../../services/ESPRMNeoStorage/ESPRMNeoStorage";
 import { NodeMQTTOrchestrator } from "../../services/NodeMQTTOrchestrator";
+import { getSessionProvider } from "../../services/ESPRMNeoHelpers/SessionProvider";
 import { Logger } from "../../utils/logger";
 import {
   clearNodeConfigCache,
   clearTokens,
   errorDetail,
   failSafe,
-  invalidateServerSession,
 } from "../../utils/userUtils";
 
 const logger = new Logger("Logout");
@@ -24,8 +24,11 @@ const logger = new Logger("Logout");
 declare module "../../ESPRMNeoUser" {
   interface ESPRMNeoUser {
     /**
-     * Logs out the user by invalidating the server session (best-effort),
-     * disconnecting MQTT, clearing tokens/credentials, and resetting local state.
+     * Logs out: ends the session on the server (best effort), disconnects
+     * MQTT, and clears tokens, credentials and local state. For a
+     * `loginWithOauth()` user this revokes the refresh token but does not sign
+     * the browser out; pass `prompt: "login"` at the next sign-in to ask for
+     * the account again.
      *
      * @returns A promise that resolves to `true` if local cleanup completed,
      * `false` if an unexpected error occurred.
@@ -36,15 +39,22 @@ declare module "../../ESPRMNeoUser" {
 
 /**
  * Logs out the user:
- * 1. Best-effort `POST /v1/user/auth/signout`
- * 2. Disconnect MQTT and reset orchestrator session
- * 3. Clear tokens, AWS credentials, and node config cache
+ * 1. Ends the server session, best effort:
+ *    - `loginWithOauth()` users: revokes the refresh token. Skipped when
+ *      `oauthConfig` is missing.
+ *    - Password users: `POST /v1/user/auth/signout`.
+ * 2. Disconnects MQTT and resets the orchestrator session.
+ * 3. Clears tokens, AWS credentials and the node config cache.
+ * A failing server call never blocks the local cleanup.
  */
 ESPRMNeoUser.prototype.logout = async function (): Promise<boolean> {
   logger.debug("logout called");
 
   try {
-    await failSafe("invalidateServerSession", invalidateServerSession);
+    await failSafe("endServerSession", async () => {
+      const provider = await getSessionProvider();
+      await provider.endServerSession();
+    });
     await failSafe("disconnectMQTT", () => this.disconnectMQTT());
     await failSafe("resetMqttSession", () => {
       NodeMQTTOrchestrator.resetSession();
